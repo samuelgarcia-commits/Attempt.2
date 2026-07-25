@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>¿Flota o se hunde? — Simulación de flotación y marea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ocean-deep:#0B3954;
+    --ocean-mid:#146b82;
+    --ocean-glass:#1B7A8C;
+    --ocean-light:#7fc4d6;
+    --foam:#f4f9ff;
+    --sand:#e8c07d;
+    --coral:#ff6f59;
+    --moon:#fff1c1;
+    --ink:#08202d;
+    --panel:#0e2f3e;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;
+    min-height:100%;
+    background:
+      radial-gradient(ellipse at 50% -10%, #16506b 0%, transparent 55%),
+      linear-gradient(180deg, var(--ocean-deep) 0%, #06222f 100%);
+    color:var(--foam);
+    font-family:'Nunito Sans', sans-serif;
+    overflow-x:hidden;
+  }
+  .wrap{
+    max-width:960px;
+    margin:0 auto;
+    padding:28px 20px 60px;
+  }
+  header{
+    text-align:center;
+    margin-bottom:22px;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ocean-light);
+    margin:0 0 8px;
+  }
+  h1{
+    font-family:'Baloo 2', sans-serif;
+    font-weight:800;
+    font-size:clamp(28px,5vw,42px);
+    margin:0 0 8px;
+    color:var(--foam);
+    letter-spacing:.2px;
+  }
+  h1 span{ color:var(--sand); }
+  .sub{
+    color:#bfe0ea;
+    font-size:15px;
+    max-width:560px;
+    margin:0 auto;
+    line-height:1.5;
+  }
+
+  /* Real tide chart */
+  .tide-chart-card{
+    max-width:100%;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:14px;
+    padding:14px 16px;
+    margin-bottom:20px;
+  }
+  .tide-chart-head{
+    display:flex; justify-content:space-between;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--ocean-light);
+    margin-bottom:6px;
+  }
+  #clockLabel{ color:var(--sand); font-weight:700; }
+  #tideChartSvg{ width:100%; height:70px; display:block; }
+  .tide-chart-foot{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:6px; gap:10px; flex-wrap:wrap;
+  }
+  .tide-chart-foot span{
+    font-size:10.5px; color:#6fa2b3; line-height:1.3;
+  }
+  .scale-btn{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.18);
+    color:var(--foam);
+    padding:6px 10px;
+    border-radius:20px;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .scale-btn.active{ background:var(--coral); border-color:var(--coral); }
+
+  /* Layout: tank + controls */
+  .stage{
+    display:grid;
+    grid-template-columns: 1fr 300px;
+    gap:22px;
+    align-items:start;
+  }
+  @media (max-width:760px){
+    .stage{ grid-template-columns: 1fr; }
+  }
+
+  .tank-card{
+    background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0));
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:16px;
+  }
+
+  .tank-frame{
+    position:relative;
+    width:100%;
+    aspect-ratio: 4 / 3;
+    border-radius:12px;
+    overflow:hidden;
+    background:linear-gradient(180deg,#cfeef7 0%, #a9dced 40%, var(--ocean-glass) 100%);
+    border:3px solid var(--sand);
+  }
+  .ruler{
+    position:absolute; left:6px; top:0; bottom:0; width:34px;
+    display:flex; flex-direction:column; justify-content:space-between;
+    font-family:'JetBrains Mono', monospace; font-size:9px; color:var(--ink);
+    opacity:.55; padding:6px 0; pointer-events:none;
+  }
+  .ruler div{ border-top:1px solid var(--ink); padding-left:3px; }
+
+  svg#tankSvg{ position:absolute; inset:0; width:100%; height:100%; }
+
+  .readout{
+    display:flex;
+    justify-content:space-between;
+    margin-top:12px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    color:var(--ocean-light);
+  }
+  .readout b{ color:var(--sand); font-size:14px; }
+
+  /* Controls panel */
+  .panel{
+    background:var(--panel);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;
+    padding:20px;
+  }
+  .panel h2{
+    font-family:'Baloo 2', sans-serif;
+    font-size:17px;
+    margin:0 0 14px;
+    color:var(--sand);
+  }
+  .field{ margin-bottom:20px; }
+  .field label{
+    display:flex; justify-content:space-between;
+    font-size:13px; font-weight:700; margin-bottom:6px;
+    color:var(--foam);
+  }
+  .field .val{
+    font-family:'JetBrains Mono', monospace;
+    color:var(--sand);
+  }
+  input[type=range]{
+    -webkit-appearance:none;
+    width:100%; height:6px; border-radius:4px;
+    background:linear-gradient(90deg, var(--coral), var(--sand), var(--ocean-light));
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:18px; height:18px; border-radius:50%;
+    background:var(--foam); border:3px solid var(--ocean-deep);
+    cursor:pointer;
+  }
+  .presets{
+    display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;
+  }
+  .preset-btn{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.15);
+    color:var(--foam);
+    padding:5px 9px;
+    border-radius:20px;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .preset-btn:hover{ background:var(--ocean-mid); }
+
+  .density-readout{
+    margin:-6px 0 20px;
+    padding:10px 12px;
+    background:rgba(255,255,255,.05);
+    border-radius:10px;
+    font-size:13px;
+    font-family:'JetBrains Mono', monospace;
+    color:var(--ocean-light);
+  }
+  .density-readout b{ color:var(--sand); font-size:14px; }
+
+  .scenario-row{ flex-wrap:wrap; }
+  .scenario-row .toggle-btn{ flex:1 1 30%; font-size:12px; padding:8px 4px; }
+  .scenario-note{
+    font-size:11px;
+    color:#7fa8b5;
+    margin:8px 0 0;
+    line-height:1.4;
+  }
+
+  .toggle-row{
+    display:flex; gap:8px;
+  }
+  .toggle-btn{
+    flex:1;
+    padding:9px 6px;
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,.15);
+    background:rgba(255,255,255,.04);
+    color:var(--foam);
+    font-weight:700;
+    font-size:13px;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .toggle-btn.active{
+    background:var(--ocean-mid);
+    border-color:var(--ocean-light);
+    color:var(--foam);
+  }
+
+  .play-btn{
+    width:100%;
+    margin-top:4px;
+    padding:11px;
+    border-radius:10px;
+    border:none;
+    background:var(--coral);
+    color:#fff;
+    font-family:'Baloo 2', sans-serif;
+    font-weight:700;
+    font-size:15px;
+    cursor:pointer;
+    transition:.15s;
+  }
+  .play-btn:hover{ filter:brightness(1.08); }
+
+  .verdict{
+    margin-top:18px;
+    padding:14px;
+    border-radius:12px;
+    background:rgba(255,255,255,.05);
+    font-size:14px;
+    line-height:1.5;
+    border-left:4px solid var(--sand);
+  }
+  .verdict b{ color:var(--sand); }
+
+  .explainer{
+    margin-top:24px;
+    background:rgba(255,255,255,.04);
+    border-radius:16px;
+    padding:20px 22px;
+    font-size:14.5px;
+    line-height:1.65;
+    color:#dcf0f6;
+  }
+  .explainer h3{
+    font-family:'Baloo 2', sans-serif;
+    color:var(--sand);
+    margin:0 0 8px;
+    font-size:17px;
+  }
+  .explainer code{
+    font-family:'JetBrains Mono', monospace;
+    background:rgba(0,0,0,.25);
+    padding:2px 6px;
+    border-radius:5px;
+    color:var(--ocean-light);
+  }
+  footer{
+    text-align:center;
+    margin-top:26px;
+    font-size:12px;
+    color:#5f8b9a;
+    font-family:'JetBrains Mono', monospace;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Física · Flotación y marea real</p>
+    <h1>¿Flota o se <span>hunde</span>?</h1>
+    <p class="sub">Estás probando un dispositivo real: una carcasa hexagonal alargada, ligera y barata, que lleva dentro varios circuitos electrónicos pequeños y tiene en la base una balsa de acrílico cubierta de malla. Ajusta el tamaño de cada parte y mira si flota con la marea real de Cartagena.</p>
+  </header>
+
+  <div class="tide-chart-card">
+    <div class="tide-chart-head">
+      <span>Curva real de marea · Cartagena, 25 jul 2026</span>
+      <span id="clockLabel">00:00 h</span>
+    </div>
+    <svg id="tideChartSvg" viewBox="0 0 400 90" preserveAspectRatio="none"></svg>
+    <div class="tide-chart-foot">
+      <span>Fuente: predicción de tablademareas.com (referencia BMI, no válida para navegación)</span>
+      <button class="scale-btn" id="scaleBtn">Ver escala exagerada</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="tank-card">
+      <div class="tank-frame">
+        <div class="ruler" id="ruler"></div>
+        <svg id="tankSvg" viewBox="0 0 400 300" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="readout">
+        <span>Marea: <b id="tideLabel">media</b></span>
+        <span>Sumergido: <b id="submergedLabel">0%</b></span>
+        <span>Ángulo: <b id="angleLabel">0°</b></span>
+        <span>Estado: <b id="stateLabel">flotando</b></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Controles</h2>
+
+      <div class="field">
+        <label>Escenario del mar</label>
+        <div class="toggle-row scenario-row">
+          <button class="toggle-btn active" id="scNormalBtn">☀️ Normal</button>
+          <button class="toggle-btn" id="scStormBtn">🌪️ Tormenta</button>
+          <button class="toggle-btn" id="scDroughtBtn">🏜️ Sequía</button>
+        </div>
+        <p class="scenario-note">Son condiciones hipotéticas para poner a prueba el diseño; no forman parte de los datos reales de marea.</p>
+      </div>
+
+      <div class="field">
+        <label>Circuitos electrónicos <span class="val" id="circVal">3 unidades</span></label>
+        <input type="range" id="circSlider" min="1" max="6" step="1" value="3">
+      </div>
+
+      <div class="field">
+        <label>Tamaño de la carcasa <span class="val" id="casingVal">500 cm³</span></label>
+        <input type="range" id="casingSlider" min="200" max="1000" step="25" value="500">
+      </div>
+
+      <div class="field">
+        <label>Tamaño de la balsa acrílica <span class="val" id="acrylicVal">250 cm³</span></label>
+        <input type="range" id="acrylicSlider" min="100" max="500" step="25" value="250">
+      </div>
+
+      <div class="density-readout">
+        Densidad total del dispositivo: <b id="totalDensVal">— g/cm³</b>
+      </div>
+
+      <div class="field">
+        <label>Tipo de agua</label>
+        <div class="toggle-row">
+          <button class="toggle-btn active" id="freshBtn">Dulce (1.0)</button>
+          <button class="toggle-btn" id="saltBtn">Salada (1.03)</button>
+        </div>
+      </div>
+
+      <button class="play-btn" id="playBtn">▶ Animar marea</button>
+
+      <div class="verdict" id="verdict">
+        Ajusta las barras para empezar el experimento.
+      </div>
+    </div>
+  </div>
+
+  <div class="explainer">
+    <h3>¿Por qué pasa esto?</h3>
+    <p>
+      Este dispositivo no tiene una sola densidad: es una mezcla de tres materiales distintos, y lo que importa es su <b>densidad promedio</b>.
+    </p>
+    <p>
+      • La <b>carcasa</b> es un material ligero y barato (como espuma o plástico expandido), con una densidad muy baja, cercana a <code>0.3 g/cm³</code>: es la parte que más ayuda a flotar.<br>
+      • Los <b>circuitos electrónicos</b> pesan bastante para su tamaño, con una densidad cercana a <code>1.8 g/cm³</code>: cada uno que agregues empuja al dispositivo hacia el fondo.<br>
+      • La <b>balsa de acrílico con malla</b> de la base tiene una densidad cercana a <code>1.18 g/cm³</code>, apenas por encima del agua.
+    </p>
+    <p>
+      Un objeto flota cuando su densidad promedio es menor que la del líquido donde está, y se hunde cuando es mayor. Esto es el <b>Principio de Arquímedes</b>:
+      el líquido empuja al objeto hacia arriba con una fuerza igual al peso del líquido que el objeto desplaza. Por eso, si agregas más circuitos sin agrandar
+      la carcasa, el dispositivo se hunde más — y si agrandas la carcasa, flota mejor porque desplaza más agua sin pesar mucho más.
+    </p>
+    <p>
+      La marea (el nivel del agua) sube y baja por la atracción gravitacional de la Luna, pero eso <b>no cambia si el dispositivo flota o se hunde</b> —
+      solo cambia cuánta agua hay alrededor de él. Por eso sube y baja con la marea, pero mantiene siempre el mismo porcentaje sumergido.
+    </p>
+    <p>
+      Fórmula simple: <code>% sumergido = densidad del dispositivo ÷ densidad del agua</code> (si el resultado es mayor a 100%, el dispositivo se hunde por completo).
+    </p>
+    <p>
+      El <b>ángulo</b> que ves en el prototipo (etiquetado <code>PW-SD26</code>) no depende de la densidad, sino de la forma del oleaje: el dispositivo se inclina
+      siguiendo la pendiente de la ola justo debajo de él, igual que le pasaría a un barco pequeño o una boya real.
+    </p>
+    <p>
+      Los escenarios de <b>tormenta</b> y <b>sequía</b> son condiciones hipotéticas para poner a prueba el diseño, no forman parte de los datos reales de marea de Cartagena:
+      una tormenta se simula con olas mucho más grandes y un nivel del agua más alto (oleaje de tempestad), lo que hace que el prototipo se incline mucho más;
+      una sequía se simula bajando el nivel del agua y calmando casi por completo el oleaje. En ambos casos, si flota o se hunde sigue dependiendo solo de su densidad promedio.
+    </p>
+  </div>
+
+  <footer>Simulación educativa · hecha para tu tarea de ciencias</footer>
+</div>
+
+<script>
+(function(){
+  const svg = document.getElementById('tankSvg');
+  const ns = 'http://www.w3.org/2000/svg';
+  const W = 400, H = 300;
+
+  // gradient defs
+  const defs = document.createElementNS(ns,'defs');
+  defs.innerHTML = `
+    <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fd8ea"/>
+      <stop offset="100%" stop-color="#0e5f78"/>
+    </linearGradient>
+    <linearGradient id="casingGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4f1e8"/>
+      <stop offset="100%" stop-color="#d8d0bd"/>
+    </linearGradient>
+    <linearGradient id="acrylicGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bfe9f2"/>
+      <stop offset="100%" stop-color="#7fc4d6"/>
+    </linearGradient>
+    <pattern id="meshPattern" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#0B3954" stroke-width="1"/>
+    </pattern>
+  `;
+  svg.appendChild(defs);
+
+  const wavePath = document.createElementNS(ns,'path');
+  wavePath.setAttribute('fill','url(#waterGrad)');
+  wavePath.setAttribute('opacity','0.92');
+  svg.appendChild(wavePath);
+
+  const seaFloor = document.createElementNS(ns,'rect');
+  seaFloor.setAttribute('x',0); seaFloor.setAttribute('width',W);
+  seaFloor.setAttribute('height',10);
+  seaFloor.setAttribute('y',H-10);
+  seaFloor.setAttribute('fill','#3a2a1a');
+  svg.appendChild(seaFloor);
+
+  // ---- Objeto: hexágono alargado ----
+  // Dimensiones base del casco (se ven fijas; lo que cambia es cuánto se hunde)
+  const OBJ_W = 100, OBJ_H = 44, OBJ_TAPER = 20; // ancho, alto, longitud de las puntas
+  const objGroup = document.createElementNS(ns,'g');
+
+  // Carcasa: hexágono alargado completo (material ligero y barato)
+  const hexPoints = [
+    [OBJ_TAPER,0], [OBJ_W-OBJ_TAPER,0], [OBJ_W,OBJ_H/2],
+    [OBJ_W-OBJ_TAPER,OBJ_H], [OBJ_TAPER,OBJ_H], [0,OBJ_H/2]
+  ].map(p=>p.join(',')).join(' ');
+  const casingShape = document.createElementNS(ns,'polygon');
+  casingShape.setAttribute('points', hexPoints);
+  casingShape.setAttribute('fill','url(#casingGrad)');
+  casingShape.setAttribute('stroke','#a89b7c');
+  casingShape.setAttribute('stroke-width','2');
+  objGroup.appendChild(casingShape);
+
+  // Base acrílica con malla: franja inferior del hexágono, recortada con la misma silueta
+  const clipId = 'hexClip';
+  const clipPath = document.createElementNS(ns,'clipPath');
+  clipPath.setAttribute('id', clipId);
+  const clipShape = document.createElementNS(ns,'polygon');
+  clipShape.setAttribute('points', hexPoints);
+  clipPath.appendChild(clipShape);
+  defs.appendChild(clipPath);
+
+  const acrylicGroup = document.createElementNS(ns,'g');
+  acrylicGroup.setAttribute('clip-path', `url(#${clipId})`);
+  const ACRYLIC_H = OBJ_H*0.32;
+  const acrylicBase = document.createElementNS(ns,'rect');
+  acrylicBase.setAttribute('id','acrylicBase');
+  acrylicBase.setAttribute('x',0); acrylicBase.setAttribute('width',OBJ_W);
+  acrylicBase.setAttribute('y', OBJ_H-ACRYLIC_H);
+  acrylicBase.setAttribute('height', ACRYLIC_H);
+  acrylicBase.setAttribute('fill','url(#acrylicGrad)');
+  acrylicGroup.appendChild(acrylicBase);
+  const meshOverlay = document.createElementNS(ns,'rect');
+  meshOverlay.setAttribute('id','meshOverlay');
+  meshOverlay.setAttribute('x',0); meshOverlay.setAttribute('width',OBJ_W);
+  meshOverlay.setAttribute('y', OBJ_H-ACRYLIC_H);
+  meshOverlay.setAttribute('height', ACRYLIC_H);
+  meshOverlay.setAttribute('fill','url(#meshPattern)');
+  meshOverlay.setAttribute('opacity','0.5');
+  acrylicGroup.appendChild(meshOverlay);
+  objGroup.appendChild(acrylicGroup);
+
+  // Circuitos: pequeños rectángulos verdes dentro de la carcasa
+  const circuitsGroup = document.createElementNS(ns,'g');
+  objGroup.appendChild(circuitsGroup);
+
+  // Contorno superior de la carcasa (se redibuja encima para que se vea limpio)
+  const casingOutline = document.createElementNS(ns,'polygon');
+  casingOutline.setAttribute('points', hexPoints);
+  casingOutline.setAttribute('fill','none');
+  casingOutline.setAttribute('stroke','#a89b7c');
+  casingOutline.setAttribute('stroke-width','2');
+  objGroup.appendChild(casingOutline);
+
+  // Etiqueta grabada en el costado de la carcasa
+  const label = document.createElementNS(ns,'text');
+  label.setAttribute('x', OBJ_W/2);
+  label.setAttribute('y', OBJ_H - ACRYLIC_H - 6);
+  label.setAttribute('text-anchor','middle');
+  label.setAttribute('font-family',"'JetBrains Mono', monospace");
+  label.setAttribute('font-size','8');
+  label.setAttribute('font-weight','700');
+  label.setAttribute('letter-spacing','1');
+  label.setAttribute('fill','#5a4f38');
+  label.textContent = 'PW-SD26';
+  objGroup.appendChild(label);
+
+  svg.appendChild(objGroup);
+
+  function layoutCircuits(count){
+    circuitsGroup.innerHTML = '';
+    const usableW = OBJ_W - OBJ_TAPER*2 - 10;
+    const startX = OBJ_TAPER + 5;
+    const cw = Math.min(14, usableW/count - 3);
+    for(let i=0;i<count;i++){
+      const r = document.createElementNS(ns,'rect');
+      r.setAttribute('x', startX + i*(cw+3));
+      r.setAttribute('y', 6);
+      r.setAttribute('width', cw);
+      r.setAttribute('height', 10);
+      r.setAttribute('rx', 1.5);
+      r.setAttribute('fill', '#2f8f5b');
+      r.setAttribute('stroke', '#1c5a38');
+      r.setAttribute('stroke-width', '1');
+      circuitsGroup.appendChild(r);
+    }
+  }
+
+  const ruler = document.getElementById('ruler');
+  for(let i=0;i<=4;i++){
+    const d = document.createElement('div');
+    d.textContent = i===0? 'alta' : (i===4? 'baja' : '');
+    ruler.appendChild(d);
+  }
+
+  // ---- DATOS REALES DE MAREA: Cartagena, Bolívar (Caribe colombiano) ----
+  // Fuente: predicción de tablademareas.com para el 25 de julio de 2026.
+  // Alturas en metros, referenciadas a la bajamar media inferior (BMI).
+  // El Caribe colombiano es "micromareal": el rango real es de apenas unos
+  // pocos centímetros (muy distinto a costas del Pacífico o del Atlántico norte).
+  const tidePoints = [
+    { h: 4 + 37/60,  m: 0.0 }, // bajamar 4:37
+    { h: 9 + 34/60,  m: 0.1 }, // pleamar 9:34
+    { h: 11 + 56/60, m: 0.0 }, // bajamar 11:56
+    { h: 20 + 41/60, m: 0.3 }, // pleamar 20:41
+    { h: 24 + 37/60, m: 0.0 }, // vuelve al patrón del día siguiente
+  ];
+  const tideMin = 0.0, tideMax = 0.3; // rango real observado ese día (30 cm)
+
+  function tideHeightAt(hour){
+    // interpolación coseno entre los puntos reales (estándar para curvas de marea)
+    let h = hour % 24;
+    for(let i=0;i<tidePoints.length-1;i++){
+      const a = tidePoints[i], b = tidePoints[i+1];
+      if(h>=a.h && h<=b.h){
+        const f = (h-a.h)/(b.h-a.h);
+        const ease = (1-Math.cos(f*Math.PI))/2;
+        return a.m + (b.m-a.m)*ease;
+      }
+    }
+    return tidePoints[0].m;
+  }
+
+  function formatClock(hour){
+    let h = Math.floor(hour%24);
+    let m = Math.floor((hour%1)*60);
+    return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' h';
+  }
+
+  // ---- Materiales del dispositivo (densidades típicas, g/cm³) ----
+  const MAT = {
+    casing: 0.30,   // material ligero y barato (espuma / plástico expandido)
+    circuit: 1.80,  // circuito electrónico pequeño (placa + componentes)
+    acrylic: 1.18,  // acrílico (PMMA)
+  };
+  const CIRCUIT_VOL = 12; // cm³ por circuito (tamaño "no tan grande")
+  const MESH_MASS = 15, MESH_VOL = 8; // malla: masa y volumen fijos, pequeños
+
+  // ---- Escenarios del mar (hipotéticos, para poner a prueba el diseño) ----
+  const SCENARIOS = {
+    normal:  { waveAmp:3,  freqMult:1.0, tiltAmp:4,  levelOffset:0.00,  rockSpeed:0.6 },
+    storm:   { waveAmp:16, freqMult:1.8, tiltAmp:20, levelOffset:0.12,  rockSpeed:2.6 },
+    drought: { waveAmp:1,  freqMult:0.5, tiltAmp:1,  levelOffset:-0.16, rockSpeed:0.3 },
+  };
+  let scenario = 'normal';
+
+  // state
+  let objDensity = 0.66;
+  let waterDensity = 1.0;
+  let simHour = 6; // hora simulada del día (0-24)
+  let exaggerate = true;
+  let playing = false;
+  let lastT = null;
+
+  const circSlider = document.getElementById('circSlider');
+  const circVal = document.getElementById('circVal');
+  const casingSlider = document.getElementById('casingSlider');
+  const casingVal = document.getElementById('casingVal');
+  const acrylicSlider = document.getElementById('acrylicSlider');
+  const acrylicVal = document.getElementById('acrylicVal');
+  const totalDensVal = document.getElementById('totalDensVal');
+  const freshBtn = document.getElementById('freshBtn');
+  const saltBtn = document.getElementById('saltBtn');
+  const playBtn = document.getElementById('playBtn');
+  const verdict = document.getElementById('verdict');
+  const tideLabel = document.getElementById('tideLabel');
+  const submergedLabel = document.getElementById('submergedLabel');
+  const angleLabel = document.getElementById('angleLabel');
+  const stateLabel = document.getElementById('stateLabel');
+  const scNormalBtn = document.getElementById('scNormalBtn');
+  const scStormBtn = document.getElementById('scStormBtn');
+  const scDroughtBtn = document.getElementById('scDroughtBtn');
+
+  function setScenario(key){
+    scenario = key;
+    scNormalBtn.classList.toggle('active', key==='normal');
+    scStormBtn.classList.toggle('active', key==='storm');
+    scDroughtBtn.classList.toggle('active', key==='drought');
+    draw();
+  }
+  scNormalBtn.onclick = ()=>setScenario('normal');
+  scStormBtn.onclick = ()=>setScenario('storm');
+  scDroughtBtn.onclick = ()=>setScenario('drought');
+
+  function setWater(type){
+    if(type==='fresh'){ waterDensity=1.0; freshBtn.classList.add('active'); saltBtn.classList.remove('active'); }
+    else { waterDensity=1.03; saltBtn.classList.add('active'); freshBtn.classList.remove('active'); }
+    updateVerdict();
+  }
+  freshBtn.onclick = ()=>setWater('fresh');
+  saltBtn.onclick = ()=>setWater('salt');
+
+  function recomputeDensity(){
+    const circCount = parseInt(circSlider.value);
+    const casingVol = parseFloat(casingSlider.value);
+    const acrylicVol = parseFloat(acrylicSlider.value);
+
+    const circCircuitVol = circCount * CIRCUIT_VOL;
+
+    const casingMass = casingVol * MAT.casing;
+    const circuitsMass = circCircuitVol * MAT.circuit;
+    const acrylicMass = acrylicVol * MAT.acrylic;
+
+    const totalVol = casingVol + circCircuitVol + acrylicVol + MESH_VOL;
+    const totalMass = casingMass + circuitsMass + acrylicMass + MESH_MASS;
+
+    objDensity = totalMass / totalVol;
+
+    circVal.textContent = circCount + (circCount===1? ' unidad':' unidades');
+    casingVal.textContent = casingVol + ' cm³';
+    acrylicVal.textContent = acrylicVol + ' cm³';
+    totalDensVal.textContent = objDensity.toFixed(2) + ' g/cm³';
+
+    layoutCircuits(circCount);
+    updateVerdict();
+  }
+
+  circSlider.oninput = recomputeDensity;
+  casingSlider.oninput = recomputeDensity;
+  acrylicSlider.oninput = recomputeDensity;
+
+  playBtn.onclick = ()=>{
+    playing = !playing;
+    playBtn.textContent = playing? '⏸ Pausar marea' : '▶ Animar marea';
+    if(playing){ lastT=null; requestAnimationFrame(loop); }
+  };
+
+  function updateVerdict(){
+    const ratio = objDensity/waterDensity;
+    const pct = Math.min(ratio,1)*100;
+    submergedLabel.textContent = pct.toFixed(0)+'%';
+    if(ratio >= 1){
+      stateLabel.textContent = 'hundido';
+      verdict.innerHTML = `<b>Se hunde.</b> La densidad promedio del dispositivo (${objDensity.toFixed(2)} g/cm³) es mayor o igual que la del agua (${waterDensity.toFixed(2)}), así que el peso vence al empuje. Prueba agrandar la carcasa o quitar algún circuito.`;
+    } else {
+      stateLabel.textContent = 'flotando';
+      verdict.innerHTML = `<b>Flota.</b> El dispositivo se hunde solo un <b>${pct.toFixed(0)}%</b>, porque su densidad promedio (${objDensity.toFixed(2)} g/cm³) es menor que la del agua (${waterDensity.toFixed(2)}).`;
+    }
+  }
+
+  // ---- Mini gráfico de la curva real de marea ----
+  const tideChartSvg = document.getElementById('tideChartSvg');
+  const tcNS = 'http://www.w3.org/2000/svg';
+  const tcW = 400, tcH = 90, tcPad = 6;
+  const tcCurve = document.createElementNS(tcNS,'path');
+  tcCurve.setAttribute('fill','none');
+  tcCurve.setAttribute('stroke','#7fc4d6');
+  tcCurve.setAttribute('stroke-width','2');
+  const tcDot = document.createElementNS(tcNS,'circle');
+  tcDot.setAttribute('r','4');
+  tcDot.setAttribute('fill','#ff6f59');
+  tideChartSvg.appendChild(tcCurve);
+  tideChartSvg.appendChild(tcDot);
+
+  function tcY(m){
+    // map 0..0.3m to chart height (inverted, higher m = higher on screen)
+    const frac = (m-tideMin)/(tideMax-tideMin);
+    return tcPad + (1-frac)*(tcH-2*tcPad);
+  }
+  function drawTideChart(){
+    let d = '';
+    for(let x=0;x<=tcW;x+=4){
+      const hour = (x/tcW)*24;
+      const y = tcY(tideHeightAt(hour));
+      d += (x===0? 'M':'L') + x + ',' + y;
+    }
+    tcCurve.setAttribute('d', d);
+    const curX = (simHour/24)*tcW;
+    const curY = tcY(tideHeightAt(simHour));
+    tcDot.setAttribute('cx', curX);
+    tcDot.setAttribute('cy', curY);
+  }
+
+  const scaleBtn = document.getElementById('scaleBtn');
+  scaleBtn.onclick = ()=>{
+    exaggerate = !exaggerate;
+    scaleBtn.textContent = exaggerate? 'Ver escala real (~30 cm)' : 'Ver escala exagerada';
+    scaleBtn.classList.toggle('active', !exaggerate);
+    draw();
+  };
+
+  function waveYAt(x, waterY, t, sc){
+    return waterY + Math.sin((x/W)*Math.PI*4*sc.freqMult + t*sc.rockSpeed)*sc.waveAmp;
+  }
+
+  function draw(){
+    const sc = SCENARIOS[scenario];
+    const realM = tideHeightAt(simHour); // altura real en metros (0 a 0.3)
+    // fracción visual del nivel de agua en el tanque:
+    // en escala real, el rango de 30cm se ve casi plano (fiel a la realidad);
+    // en escala exagerada, ese mismo rango se estira para poder verlo mejor.
+    const visualRange = exaggerate ? 0.22 : 0.03; // fracción de la altura del tanque
+    const centerFrac = 0.5;
+    const normalized = (realM - (tideMin+tideMax)/2) / ((tideMax-tideMin)/2 || 1);
+    let waterLevelFrac = centerFrac - normalized*visualRange - sc.levelOffset;
+    waterLevelFrac = Math.max(0.14, Math.min(0.86, waterLevelFrac));
+    const waterY = waterLevelFrac * H;
+
+    // wave path: su forma depende del escenario (calma, tormenta u oleaje mínimo en sequía)
+    const t = simHour*Math.PI;
+    let d = `M0,${waveYAt(0,waterY,t,sc)}`;
+    for(let x=10;x<=W;x+=10){
+      d += ` L${x},${waveYAt(x,waterY,t,sc)}`;
+    }
+    d += ` L${W},${H} L0,${H} Z`;
+    wavePath.setAttribute('d', d);
+
+    // etiquetas
+    tideLabel.textContent = realM.toFixed(2)+' m';
+    clockLabel.textContent = formatClock(simHour);
+
+    // object position (vertical, según densidad)
+    const ratio = Math.min(objDensity/waterDensity, 1);
+    let objTop;
+    if(objDensity/waterDensity >= 1){
+      objTop = H - 10 - OBJ_H;
+    } else {
+      const submergedHeight = OBJ_H*ratio;
+      objTop = waterY - (OBJ_H - submergedHeight);
+    }
+
+    // ángulo: el prototipo se inclina siguiendo la pendiente local del oleaje,
+    // más el balanceo propio del escenario (una tormenta lo mece mucho más)
+    const half = OBJ_W*0.42;
+    const cx = W/2;
+    const yL = waveYAt(cx-half, waterY, t, sc);
+    const yR = waveYAt(cx+half, waterY, t, sc);
+    const slopeAngle = Math.atan2(yR-yL, half*2) * (180/Math.PI);
+    const rockAngle = Math.sin(t*sc.rockSpeed*1.3) * (sc.tiltAmp*0.4);
+    const angle = slopeAngle + rockAngle;
+    angleLabel.textContent = angle.toFixed(0)+'°';
+
+    objGroup.setAttribute('transform',
+      `translate(${W/2-OBJ_W/2}, ${objTop}) rotate(${angle} ${OBJ_W/2} ${OBJ_H/2})`);
+
+    drawTideChart();
+  }
+
+  function loop(ts){
+    if(!playing) return;
+    if(lastT==null) lastT = ts;
+    const dt = (ts-lastT)/1000;
+    lastT = ts;
+    simHour += dt * 1.2; // ~20 segundos reales = 1 día simulado
+    if(simHour>24) simHour -= 24;
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // initial
+  const clockLabel = document.getElementById('clockLabel');
+  setWater('fresh');
+  recomputeDensity();
+  draw();
+})();
+</script>
+</body>
+</html>
